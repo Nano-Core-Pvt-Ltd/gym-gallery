@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 
 import { IconClose } from "./icons";
 
@@ -26,24 +27,29 @@ export default function Lightbox({
     };
   }, [onClose]);
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       onClick={onClose}
-      className="animate-pop fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/92 p-4 backdrop-blur-sm"
+      className="animate-pop fixed inset-0 z-50 flex flex-col overflow-hidden bg-black/92 p-4 backdrop-blur-sm"
     >
       <button
         type="button"
         aria-label="Close"
-        className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] grid size-10 place-items-center rounded-full bg-white/10 text-white"
+        className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-10 grid size-10 place-items-center rounded-full bg-white/10 text-white"
       >
         <IconClose />
       </button>
-      <img
-        src={src}
-        alt={caption ?? "Photo"}
-        className="max-h-[80dvh] w-auto max-w-full rounded-2xl object-contain"
-      />
-      {caption ? <p className="mt-3 text-sm text-white/70">{caption}</p> : null}
-    </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center">
+        <img
+          src={src}
+          alt={caption ?? "Photo"}
+          className="max-h-full max-w-full rounded-2xl object-contain"
+        />
+      </div>
+      {caption ? <p className="mt-3 text-center text-sm text-white/70">{caption}</p> : null}
+    </div>,
+    document.body,
   );
 }
