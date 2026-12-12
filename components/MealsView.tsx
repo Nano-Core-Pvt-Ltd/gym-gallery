@@ -149,8 +149,9 @@ function MealSlot({
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(meal?.note ?? "");
   const [busy, setBusy] = useState(false);
+  const [noteBusy, setNoteBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -172,8 +173,29 @@ function MealSlot({
   function cancel() {
     setFile(null);
     setPreview(null);
-    setNote("");
+    setNote(meal?.note ?? "");
     setError(null);
+  }
+
+  async function saveNote() {
+    if (!meal) return;
+    setNoteBusy(true);
+    setError(null);
+
+    try {
+      const response = await fetch(`/api/meals/${meal.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ note: note.trim() || null }),
+      });
+      if (!response.ok) throw new Error("failed");
+      setNote(note.trim());
+      onSaved();
+    } catch {
+      setError("Could not save. Please try again.");
+    } finally {
+      setNoteBusy(false);
+    }
   }
 
   async function save() {
@@ -217,6 +239,7 @@ function MealSlot({
 
   const src = preview ?? (meal ? imageUrl(meal.image) : null);
   const editing = Boolean(preview);
+  const noteChanged = (meal?.note ?? "") !== note;
 
   return (
     <Card className="p-4">
@@ -247,7 +270,7 @@ function MealSlot({
           <button
             type="button"
             onClick={() => !editing && onView({ src, caption: `${label} · ${prettyDate(date)}` })}
-            className="block aspect-[4/3] w-full"
+            className="block aspect-4/3 w-full"
           >
             <img src={src} alt={label} className="size-full object-cover" />
           </button>
@@ -255,7 +278,7 @@ function MealSlot({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 text-muted transition hover:text-ink"
+            className="flex aspect-4/3 w-full flex-col items-center justify-center gap-2 text-muted transition hover:text-ink"
           >
             <span className="grid size-12 place-items-center rounded-2xl border border-dashed border-line">
               <IconCamera />
@@ -302,6 +325,16 @@ function MealSlot({
               </>
             ) : (
               <>
+                <Button
+                  type="button"
+                  variant="soft"
+                  onClick={saveNote}
+                  disabled={noteBusy || !noteChanged}
+                  className="px-4 py-2.5"
+                >
+                  {noteBusy ? <Spinner /> : null}
+                  Save note
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"

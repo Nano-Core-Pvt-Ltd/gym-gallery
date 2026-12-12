@@ -72,7 +72,7 @@ export default function BodyView() {
             {Array.from({ length: 3 }).map((_, index) => (
               <div
                 key={index}
-                className="aspect-[3/4] animate-pulse rounded-2xl border border-line bg-surface-2/50"
+                className="aspect-3/4 animate-pulse rounded-2xl border border-line bg-surface-2/50"
               />
             ))}
           </div>
@@ -90,7 +90,7 @@ export default function BodyView() {
                 group={group}
                 isCurrent={group.week_key === currentWeek}
                 onView={setViewing}
-                onDeleted={refresh}
+                onChanged={refresh}
               />
             ))}
           </div>
@@ -108,12 +108,12 @@ function WeekBlock({
   group,
   isCurrent,
   onView,
-  onDeleted,
+  onChanged,
 }: {
   group: WeekGroup;
   isCurrent: boolean;
   onView: (value: { src: string; caption: string }) => void;
-  onDeleted: () => void;
+  onChanged: () => void;
 }) {
   const ordered = [...group.photos].sort(
     (a, b) => poseRank(a.pose) - poseRank(b.pose) || b.id - a.id,
@@ -134,7 +134,7 @@ function WeekBlock({
       </div>
       <div className="grid grid-cols-3 gap-2">
         {ordered.map((photo) => (
-          <PhotoTile key={photo.id} photo={photo} onView={onView} onDeleted={onDeleted} />
+          <PhotoTile key={photo.id} photo={photo} onView={onView} onChanged={onChanged} />
         ))}
       </div>
     </div>
@@ -144,13 +144,16 @@ function WeekBlock({
 function PhotoTile({
   photo,
   onView,
-  onDeleted,
+  onChanged,
 }: {
   photo: BodyPhoto;
   onView: (value: { src: string; caption: string }) => void;
-  onDeleted: () => void;
+  onChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState(photo.note ?? "");
+  const [saving, setSaving] = useState(false);
   const weight = formatWeight(photo.weight);
 
   async function remove() {
@@ -159,9 +162,25 @@ function PhotoTile({
     try {
       const response = await fetch(`/api/body/${photo.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("failed");
-      onDeleted();
+      onChanged();
     } catch {
       setBusy(false);
+    }
+  }
+
+  async function saveNote() {
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/body/${photo.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ note: note.trim() || null }),
+      });
+      if (!response.ok) throw new Error("failed");
+      setEditing(false);
+      onChanged();
+    } catch {
+      setSaving(false);
     }
   }
 
@@ -175,7 +194,7 @@ function PhotoTile({
             caption: `${prettyDate(photo.date)}${weight ? ` · ${weight}` : ""}`,
           })
         }
-        className="block aspect-[3/4] w-full"
+        className="block aspect-3/4 w-full"
       >
         <img src={imageUrl(photo.image)} alt={photo.pose ?? "Progress"} className="size-full object-cover" />
       </button>
@@ -193,6 +212,46 @@ function PhotoTile({
       <div className="flex items-center justify-between gap-1 px-1.5 py-1 text-[10px] text-muted">
         <span className="capitalize">{photo.pose ?? "shot"}</span>
         {weight ? <span className="tabular-nums">{weight}</span> : null}
+      </div>
+
+      <div className="px-1.5 pb-1.5">
+        {editing ? (
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              value={note}
+              autoFocus
+              onChange={(event) => setNote(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") saveNote();
+                if (event.key === "Escape") setEditing(false);
+              }}
+              placeholder="Add a note"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-surface-2/60 px-2 py-1 text-[11px] text-ink outline-none transition placeholder:text-muted/70 focus:border-accent/50"
+            />
+            <button
+              type="button"
+              aria-label="Save note"
+              onClick={saveNote}
+              disabled={saving}
+              className="grid size-6 shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition active:scale-95 disabled:opacity-50"
+            >
+              {saving ? <Spinner className="size-3" /> : <IconCheck className="size-3.5" />}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setNote(photo.note ?? "");
+              setEditing(true);
+            }}
+            className={`block w-full rounded-lg px-2 py-1 text-left text-[11px] transition hover:bg-surface-2/60 ${photo.note ? "text-ink" : "text-muted hover:text-ink"
+              }`}
+          >
+            {photo.note ? photo.note : "+ Add note"}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -290,9 +349,9 @@ function UploadCard({ onSaved }: { onSaved: () => void }) {
         className="relative block w-full overflow-hidden rounded-2xl border border-line bg-surface-2/40"
       >
         {preview ? (
-          <img src={preview} alt="Preview" className="aspect-[3/4] w-full object-cover" />
+          <img src={preview} alt="Preview" className="aspect-3/4 w-full object-cover" />
         ) : (
-          <span className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 text-muted transition hover:text-ink">
+          <span className="flex aspect-3/4 w-full flex-col items-center justify-center gap-2 text-muted transition hover:text-ink">
             <span className="grid size-12 place-items-center rounded-2xl border border-dashed border-line">
               <IconCamera />
             </span>

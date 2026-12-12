@@ -94,6 +94,15 @@ export function upsertMeal(input: {
   ) as Meal;
 }
 
+export function updateMealNote(id: number, note: string | null): Meal | undefined {
+  const db = getDb();
+  const existing = row<Meal>(db.prepare("SELECT * FROM meals WHERE id = ?").get(id));
+  if (!existing) return undefined;
+
+  db.prepare("UPDATE meals SET note = ? WHERE id = ?").run(note, id);
+  return row<Meal>(db.prepare("SELECT * FROM meals WHERE id = ?").get(id));
+}
+
 export function deleteMeal(id: number): Meal | undefined {
   const db = getDb();
   const existing = row<Meal>(db.prepare("SELECT * FROM meals WHERE id = ?").get(id));
@@ -167,6 +176,15 @@ export function insertBodyPhoto(input: {
   return row<BodyPhoto>(
     db.prepare("SELECT * FROM body_photos WHERE id = ?").get(Number(result.lastInsertRowid)),
   ) as BodyPhoto;
+}
+
+export function updateBodyPhotoNote(id: number, note: string | null): BodyPhoto | undefined {
+  const db = getDb();
+  const existing = row<BodyPhoto>(db.prepare("SELECT * FROM body_photos WHERE id = ?").get(id));
+  if (!existing) return undefined;
+
+  db.prepare("UPDATE body_photos SET note = ? WHERE id = ?").run(note, id);
+  return row<BodyPhoto>(db.prepare("SELECT * FROM body_photos WHERE id = ?").get(id));
 }
 
 export function deleteBodyPhoto(id: number): BodyPhoto | undefined {
