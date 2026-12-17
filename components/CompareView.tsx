@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { formatWeight, prettyDate, weekLabel } from "@/lib/date";
 import { groupByWeek, imageUrl, type BodyPhoto, type WeekGroup } from "@/lib/types";
-import { IconCompare } from "./icons";
+import { IconChevronLeft, IconChevronRight, IconCompare } from "./icons";
 import Lightbox from "./Lightbox";
-import { Card, EmptyState, SectionHeader } from "./ui";
+import { Card, Chip, EmptyState, SectionHeader } from "./ui";
 
 const POSE_ORDER = ["front", "side", "back"];
 
@@ -14,6 +14,7 @@ export default function CompareView() {
   const [photos, setPhotos] = useState<BodyPhoto[] | null>(null);
   const [aKey, setAKey] = useState<string | null>(null);
   const [bKey, setBKey] = useState<string | null>(null);
+  const [sliderPose, setSliderPose] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ src: string; caption: string } | null>(null);
 
   useEffect(() => {
@@ -65,6 +66,21 @@ export default function CompareView() {
   const weightB = latestWeight(groupB);
   const delta = weightA !== null && weightB !== null ? weightB - weightA : null;
 
+  const sliderPoses = poses.filter(
+    (pose) =>
+      groupA.photos.some((photo) => normalizePose(photo) === pose) &&
+      groupB.photos.some((photo) => normalizePose(photo) === pose),
+  );
+  const activePose = sliderPoses.includes(sliderPose ?? "")
+    ? (sliderPose as string)
+    : sliderPoses[0];
+  const beforePhoto = activePose
+    ? groupA.photos.find((photo) => normalizePose(photo) === activePose)
+    : undefined;
+  const afterPhoto = activePose
+    ? groupB.photos.find((photo) => normalizePose(photo) === activePose)
+    : undefined;
+
   return (
     <div className="animate-rise space-y-4 pt-2">
       <Header />
@@ -112,6 +128,28 @@ export default function CompareView() {
         </div>
       </Card>
 
+      <Card className="space-y-3 p-4">
+        <SectionHeader
+          title="Before / after"
+          hint="Drag the slider to blend the two weeks in one shot"
+        />
+        {sliderPoses.length > 1 ? (
+          <div className="flex gap-2">
+            {sliderPoses.map((pose) => (
+              <Chip
+                key={pose}
+                active={pose === activePose}
+                onClick={() => setSliderPose(pose)}
+                className="flex-1 capitalize"
+              >
+                {pose === "other" ? "Other" : pose}
+              </Chip>
+            ))}
+          </div>
+        ) : null}
+        <BeforeAfter before={beforePhoto} after={afterPhoto} />
+      </Card>
+
       <Card className="p-4">
         <SectionHeader
           title="Side by side"
@@ -154,6 +192,91 @@ function Header() {
   );
 }
 
+function BeforeAfter({ before, after }: { before?: BodyPhoto; after?: BodyPhoto }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const [pos, setPos] = useState(50);
+
+  function update(clientX: number) {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
+    const next = ((clientX - rect.left) / rect.width) * 100;
+    setPos(Math.min(100, Math.max(0, next)));
+  }
+
+  if (!before || !after) {
+    return (
+      <div className="grid aspect-3/4 place-items-center rounded-2xl border border-dashed border-line px-6 text-center text-xs text-muted">
+        Both weeks need the same pose photo to slide between.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div
+        ref={containerRef}
+        className="relative aspect-3/4 w-full touch-none select-none overflow-hidden rounded-2xl border border-line bg-surface-2/50"
+        onPointerDown={(event) => {
+          dragging.current = true;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          update(event.clientX);
+        }}
+        onPointerMove={(event) => {
+          if (dragging.current) update(event.clientX);
+        }}
+        onPointerUp={(event) => {
+          dragging.current = false;
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+        }}
+      >
+        <img
+          src={imageUrl(after.image)}
+          alt="After"
+          draggable={false}
+          className="absolute inset-0 size-full object-cover"
+        />
+        <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
+          <img
+            src={imageUrl(before.image)}
+            alt="Before"
+            draggable={false}
+            className="absolute inset-0 size-full object-cover"
+          />
+        </div>
+
+        <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white backdrop-blur">
+          Before
+        </span>
+        <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-accent px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-accent-ink">
+          After
+        </span>
+
+        <div
+          className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white/90"
+          style={{ left: `${pos}%` }}
+        >
+          <span className="absolute left-1/2 top-1/2 grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface text-ink shadow-[0_8px_24px_-8px_rgba(0,0,0,0.9)]">
+            <span className="flex items-center">
+              <IconChevronLeft className="size-3.5" />
+              <IconChevronRight className="-ml-1 size-3.5" />
+            </span>
+          </span>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between text-[11px] text-muted">
+        <span>{prettyDate(before.date)}</span>
+        <span className="text-accent">→</span>
+        <span>{prettyDate(after.date)}</span>
+      </div>
+    </div>
+  );
+}
+
 function WeekSelect({
   label,
   value,
@@ -170,9 +293,8 @@ function WeekSelect({
   return (
     <label className="grid gap-1.5">
       <span
-        className={`text-xs font-semibold uppercase tracking-wide ${
-          tone === "accent" ? "text-accent" : "text-muted"
-        }`}
+        className={`text-xs font-semibold uppercase tracking-wide ${tone === "accent" ? "text-accent" : "text-muted"
+          }`}
       >
         {label}
       </span>
@@ -202,7 +324,7 @@ function CompareCell({
 }) {
   if (!photo) {
     return (
-      <div className="grid aspect-[3/4] place-items-center rounded-2xl border border-dashed border-line text-[11px] text-muted">
+      <div className="grid aspect-3/4 place-items-center rounded-2xl border border-dashed border-line text-[11px] text-muted">
         No {label} shot
       </div>
     );
@@ -221,7 +343,7 @@ function CompareCell({
       }
       className="overflow-hidden rounded-2xl border border-line bg-surface-2/50 text-left transition active:scale-[0.98]"
     >
-      <img src={imageUrl(photo.image)} alt={label} className="aspect-[3/4] w-full object-cover" />
+      <img src={imageUrl(photo.image)} alt={label} className="aspect-3/4 w-full object-cover" />
       <span className="flex items-center justify-between gap-1 px-2 py-1.5 text-[10px] text-muted">
         <span>{prettyDate(photo.date)}</span>
         {weight ? <span className="tabular-nums">{weight}</span> : null}
